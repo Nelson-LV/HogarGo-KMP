@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.hogargo.kmp.db.Task
 import com.hogargo.kmp.household.HouseholdViewModel
 import com.hogargo.kmp.household.notifications.HouseholdNotifier
+import com.hogargo.kmp.core.todayLocal
+import com.hogargo.kmp.tasks.assignment.HouseholdBalance
+import com.hogargo.kmp.tasks.assignment.TaskAssignment
 import com.hogargo.kmp.tasks.data.TaskRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +83,11 @@ class TaskViewModel(
     val totalCoins: StateFlow<Long> = allHouseholdTasks.combine(completedCount) { tasks, _ ->
         tasks.filter { it.isCompleted }.sumOf { it.coinReward }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    /** Reparto de tareas por integrante segun rol y edad. Se recalcula con cada tarea o cambio de perfil. */
+    val balance: StateFlow<HouseholdBalance> = combine(allHouseholdTasks, householdViewModel.members) { tasks, members ->
+        TaskAssignment.balance(members, tasks, todayLocal())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HouseholdBalance.EMPTY)
 
     fun setFilter(filter: TaskFilter) {
         _currentFilter.value = filter
