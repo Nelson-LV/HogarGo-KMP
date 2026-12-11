@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hogargo.kmp.household.HouseholdViewModel
 import com.hogargo.kmp.household.data.HogarError
+import com.hogargo.kmp.household.data.MemberRole
 import com.hogargo.kmp.household.data.HouseholdRepository
 import com.hogargo.kmp.household.data.RecoveryUser
 import com.hogargo.kmp.household.data.messageFor
@@ -94,18 +95,22 @@ fun CreateHouseholdScreen(viewModel: HouseholdViewModel, onClose: () -> Unit) {
     var householdName by rememberSaveable { mutableStateOf("") }
     var recoveryUser by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf(viewModel.suggestCode()) }
+    var roleKey by rememberSaveable { mutableStateOf("") }
+    var ageText by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<HogarError?>(null) }
+    val role = MemberRole.fromKey(roleKey)
 
     val recoveryError = liveRecoveryError(recoveryUser, name)
     val canSubmit = name.isNotBlank() && householdName.isNotBlank() &&
-        RecoveryUser.normalize(recoveryUser).isNotEmpty() && recoveryError == null
+        RecoveryUser.normalize(recoveryUser).isNotEmpty() && recoveryError == null &&
+        roleAndAgeReady(role, ageText)
 
     AccessScaffold(
         title = L10n.createHome,
         onClose = onClose,
         footer = {
             HogarPrimaryButton(L10n.createAction, enabled = canSubmit) {
-                error = viewModel.createHousehold(name, householdName, recoveryUser, code)
+                error = viewModel.createHousehold(name, householdName, recoveryUser, code, role, parseAge(ageText))
                 if (error == HogarError.CODE_TAKEN) code = viewModel.suggestCode()
             }
         },
@@ -113,6 +118,13 @@ fun CreateHouseholdScreen(viewModel: HouseholdViewModel, onClose: () -> Unit) {
         HogarTextField(
             L10n.yourName, name, { name = it; error = null }, L10n.yourNamePlaceholder,
             error = error.messageFor(HogarError.Field.NAME),
+        )
+        RoleAgeFields(
+            role = role,
+            onRole = { roleKey = it.key; error = null },
+            ageText = ageText,
+            onAge = { ageText = it; error = null },
+            error = error.messageFor(HogarError.Field.PROFILE),
         )
         HogarTextField(
             L10n.homeName, householdName, { householdName = it; error = null }, L10n.homeNamePlaceholder,
@@ -148,8 +160,11 @@ fun JoinHouseholdScreen(viewModel: HouseholdViewModel, onClose: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var recoveryUser by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
+    var roleKey by rememberSaveable { mutableStateOf("") }
+    var ageText by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<HogarError?>(null) }
     var requestSent by rememberSaveable { mutableStateOf(false) }
+    val role = MemberRole.fromKey(roleKey)
 
     fun edited() {
         error = null
@@ -158,14 +173,14 @@ fun JoinHouseholdScreen(viewModel: HouseholdViewModel, onClose: () -> Unit) {
 
     val recoveryError = liveRecoveryError(recoveryUser, name)
     val canSubmit = name.isNotBlank() && RecoveryUser.normalize(recoveryUser).isNotEmpty() &&
-        recoveryError == null && code.isNotBlank()
+        recoveryError == null && code.isNotBlank() && roleAndAgeReady(role, ageText)
 
     AccessScaffold(
         title = L10n.joinHome,
         onClose = onClose,
         footer = {
             HogarPrimaryButton(L10n.joinAction, enabled = canSubmit) {
-                error = viewModel.joinHousehold(name, recoveryUser, code)
+                error = viewModel.joinHousehold(name, recoveryUser, code, role, parseAge(ageText))
                 requestSent = error == null
             }
         },
@@ -184,6 +199,13 @@ fun JoinHouseholdScreen(viewModel: HouseholdViewModel, onClose: () -> Unit) {
         HogarTextField(
             L10n.yourName, name, { name = it; edited() }, L10n.yourNamePlaceholder,
             error = error.messageFor(HogarError.Field.NAME),
+        )
+        RoleAgeFields(
+            role = role,
+            onRole = { roleKey = it.key; edited() },
+            ageText = ageText,
+            onAge = { ageText = it; edited() },
+            error = error.messageFor(HogarError.Field.PROFILE),
         )
         HogarTextField(
             L10n.recoveryLabel, recoveryUser, { recoveryUser = it; edited() }, L10n.recoveryPlaceholder,

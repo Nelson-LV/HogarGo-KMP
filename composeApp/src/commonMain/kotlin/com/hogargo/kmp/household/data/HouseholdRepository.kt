@@ -6,6 +6,7 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.hogargo.kmp.db.HogarGoDatabase
 import com.hogargo.kmp.db.Household
 import com.hogargo.kmp.db.HouseholdNotice
+import com.hogargo.kmp.core.todayLocal
 import com.hogargo.kmp.db.Member
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ import kotlin.uuid.Uuid
  */
 class HouseholdRepository(
     private val db: HogarGoDatabase,
+    private val currentYear: () -> Int = { todayLocal().year },
     private val now: () -> Long = ::nowMillis,
 ) {
     private val q = db.householdQueries
@@ -61,7 +63,14 @@ class HouseholdRepository(
 
     // region 3.1 Crear hogar
 
-    fun createHousehold(name: String, householdName: String, recoveryUser: String, code: String): Member {
+    fun createHousehold(
+        name: String,
+        householdName: String,
+        recoveryUser: String,
+        code: String,
+        role: MemberRole? = null,
+        age: Int? = null,
+    ): Member {
         val cleanName = name.trim()
         val cleanHousehold = householdName.trim()
         val cleanCode = HouseholdCode.normalize(code)
@@ -69,6 +78,7 @@ class HouseholdRepository(
         if (cleanHousehold.isEmpty()) fail(HogarError.EMPTY_HOUSEHOLD_NAME)
         RecoveryUser.validate(recoveryUser, cleanName)?.let(::fail)
         if (!HouseholdCode.isValid(cleanCode)) fail(HogarError.INVALID_CODE)
+        val birthYear = birthYearFor(age)
 
         return transaction {
             if (householdByCode(cleanCode) != null) fail(HogarError.CODE_TAKEN)
@@ -84,6 +94,8 @@ class HouseholdRepository(
                 isApproved = true,
                 recoveryKey = RecoveryUser.hash(recoveryUser),
                 createdAt = now(),
+                role = role?.key.orEmpty(),
+                birthYear = birthYear,
             )
             member(memberId)!!
         }
@@ -93,12 +105,19 @@ class HouseholdRepository(
 
     // region 3.2 Unirse (queda pendiente de aprobacion)
 
-    fun joinHousehold(name: String, recoveryUser: String, code: String) {
+    fun joinHousehold(
+        name: String,
+        recoveryUser: String,
+        code: String,
+        role: MemberRole? = null,
+        age: Int? = null,
+    ) {
         val cleanName = name.trim()
         val cleanCode = HouseholdCode.normalize(code)
         if (cleanName.isEmpty()) fail(HogarError.EMPTY_NAME)
         RecoveryUser.validate(recoveryUser, cleanName)?.let(::fail)
         if (!HouseholdCode.isValid(cleanCode)) fail(HogarError.INVALID_CODE)
+        val birthYear = birthYearFor(age)
         val household = householdByCode(cleanCode) ?: fail(HogarError.CODE_NOT_FOUND)
 
         val nameKey = memberKey(cleanName)
@@ -118,6 +137,8 @@ class HouseholdRepository(
                 isApproved = false,
                 recoveryKey = RecoveryUser.hash(recoveryUser),
                 createdAt = now(),
+                role = role?.key.orEmpty(),
+                birthYear = birthYear,
             )
             // Si alguna vez lo eliminaron, ya no debe ver ese aviso.
             q.deleteRemovedNotices(household.id, nameKey)
@@ -301,6 +322,30 @@ class HouseholdRepository(
         if (recoveryClashes(new, members(me.householdId), excluding = me.id)) fail(HogarError.RECOVERY_USER_TAKEN)
 
         transaction { q.updateRecoveryKey(newKey, me.id) }
+    }
+
+    // endregion
+
+    // region 7.3 Rol y edad (pesan en el reparto de tareas)
+
+    /** La persona cambia los suyos; el admin puede cambiar los de cualquiera de su hogar (p. ej. los de los hijos). */
+    fun updateProfile(actorId: String, memberId: String, role: MemberRole, age: Int) {
+        val actor = member(actorId) ?: fail(HogarError.NOT_ALLOWED)
+        val target = member(memberId) ?: fail(HogarError.MEMBER_NOT_FOUND)
+        val allowed = actor.isApproved && actor.householdId == target.householdId &&
+            (actor.id == target.id || actor.isAdmin)
+        if (!allowed) fail(HogarError.NOT_ALLOWED)
+        val birthYear = birthYearFor(age)
+        transaction { q.updateMemberProfile(role.key, birthYear, target.id) }
+    }
+
+    /** Edad actual del integrante (null si no la ha definido). */
+    fun ageOf(member: Member): Int? = MemberAge.fromBirthYear(member.birthYear, currentYear())
+
+    private fun birthYearFor(age: Int?): Long {
+        if (age == null) return 0L
+        if (!MemberAge.isValid(age)) fail(HogarError.INVALID_AGE)
+        return MemberAge.toBirthYear(age, currentYear())
     }
 
     // endregion

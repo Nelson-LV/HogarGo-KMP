@@ -7,10 +7,12 @@ import com.hogargo.kmp.db.Member
 import com.hogargo.kmp.household.data.HogarError
 import com.hogargo.kmp.household.data.HogarException
 import com.hogargo.kmp.household.data.HouseholdRepository
+import com.hogargo.kmp.household.data.MemberRole
 import com.hogargo.kmp.household.data.SessionStore
 import com.hogargo.kmp.household.notifications.HouseholdNotifier
 import com.hogargo.kmp.household.notifications.noticeText
 import com.hogargo.kmp.l10n.L10n
+import com.hogargo.kmp.l10n.profileSaved
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -148,11 +150,18 @@ class HouseholdViewModel(
 
     fun suggestCode(): String = repository.suggestCode()
 
-    fun createHousehold(name: String, householdName: String, recoveryUser: String, code: String): HogarError? =
-        attempt { start(repository.createHousehold(name, householdName, recoveryUser, code)) }
+    fun createHousehold(
+        name: String,
+        householdName: String,
+        recoveryUser: String,
+        code: String,
+        role: MemberRole?,
+        age: Int?,
+    ): HogarError? =
+        attempt { start(repository.createHousehold(name, householdName, recoveryUser, code, role, age)) }
 
-    fun joinHousehold(name: String, recoveryUser: String, code: String): HogarError? =
-        attempt { repository.joinHousehold(name, recoveryUser, code) }
+    fun joinHousehold(name: String, recoveryUser: String, code: String, role: MemberRole?, age: Int?): HogarError? =
+        attempt { repository.joinHousehold(name, recoveryUser, code, role, age) }
 
     fun login(nameOrUser: String, code: String): HogarError? =
         attempt { start(repository.login(nameOrUser, code)) }
@@ -175,6 +184,12 @@ class HouseholdViewModel(
     fun changeRecoveryUser(current: String, new: String, repeatNew: String): HogarError? = withMember { me ->
         repository.changeRecoveryUser(me, current, new, repeatNew)
         showToast(L10n.usernameSaved)
+    }
+
+    /** Rol y edad propios, o de otro integrante si soy el admin. */
+    fun updateProfile(memberId: String, role: MemberRole, age: Int): HogarError? = withMember { me ->
+        repository.updateProfile(me, memberId, role, age)
+        showToast(L10n.profileSaved)
     }
 
     fun renameHousehold(newName: String): HogarError? {

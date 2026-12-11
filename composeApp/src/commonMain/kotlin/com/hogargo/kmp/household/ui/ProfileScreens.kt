@@ -31,10 +31,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hogargo.kmp.db.Member
 import com.hogargo.kmp.household.HouseholdViewModel
+import com.hogargo.kmp.core.todayLocal
 import com.hogargo.kmp.household.data.HogarError
+import com.hogargo.kmp.household.data.MemberAge
+import com.hogargo.kmp.household.data.MemberRole
 import com.hogargo.kmp.household.data.RecoveryUser
 import com.hogargo.kmp.household.data.memberKey
 import com.hogargo.kmp.l10n.L10n
+import com.hogargo.kmp.l10n.memberRoleLine
+import com.hogargo.kmp.l10n.roleAndAge
+import com.hogargo.kmp.l10n.roleAndAgeMissing
 
 /** 4. Perfil: mis datos, el hogar, integrantes y acciones del admin. */
 @Composable
@@ -49,6 +55,8 @@ fun ProfileScreen(
     val household by viewModel.household.collectAsState()
     val members by viewModel.members.collectAsState()
     var memberToRemove by remember { mutableStateOf<Member?>(null) }
+    var memberToEdit by remember { mutableStateOf<Member?>(null) }
+    val year = todayLocal().year
     var confirmLeave by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<HogarError?>(null) }
 
@@ -96,8 +104,10 @@ fun ProfileScreen(
                     HogarCard(background = HogarGoColors.brandOrangeContainer.copy(alpha = 0.5f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             MemberAvatar(member.name, 36.dp)
-                            Text(member.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HogarGoColors.primaryText)
-                            Spacer(Modifier.weight(1f))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(member.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HogarGoColors.primaryText)
+                                RoleLine(member, year)
+                            }
                             CircleAction("✕", HogarGoColors.alertRed, L10n.reject) {
                                 run { viewModel.rejectRequest(member.id) }
                             }
@@ -114,7 +124,8 @@ fun ProfileScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionTitle(L10n.members)
             approved.forEach { member ->
-                HogarCard {
+                val canEdit = isAdmin || member.id == current.id
+                HogarCard(onClick = if (canEdit) ({ memberToEdit = member }) else null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MemberAvatar(member.name, 36.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -124,6 +135,7 @@ fun ProfileScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = HogarGoColors.primaryText,
                             )
+                            RoleLine(member, year)
                             if (member.isAdmin) AdminBadge(11.sp)
                         }
                         if (isAdmin && !member.isAdmin) {
@@ -133,6 +145,24 @@ fun ProfileScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Mi rol y edad (pesan en el reparto de tareas)
+        HogarCard(onClick = { memberToEdit = current }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(MemberRole.fromKey(current.role)?.emoji ?: "🧑", fontSize = 16.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(L10n.roleAndAge, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HogarGoColors.primaryText)
+                    val role = MemberRole.fromKey(current.role)
+                    val age = MemberAge.fromBirthYear(current.birthYear, year)
+                    Text(
+                        if (role == null && age == null) L10n.roleAndAgeMissing else L10n.memberRoleLine(role, age),
+                        fontSize = 12.sp,
+                        color = if (role == null || age == null) HogarGoColors.alertRed else HogarGoColors.secondaryText,
+                    )
+                }
+                Text("›", fontSize = 20.sp, color = HogarGoColors.secondaryText)
             }
         }
 
@@ -164,6 +194,16 @@ fun ProfileScreen(
                 Text(L10n.logout, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HogarGoColors.primaryText)
             }
         }
+    }
+
+    memberToEdit?.let { member ->
+        RoleAgeDialog(
+            memberName = member.name,
+            initialRole = MemberRole.fromKey(member.role),
+            initialAge = MemberAge.fromBirthYear(member.birthYear, year),
+            onDismiss = { memberToEdit = null },
+            onSave = { role, age -> viewModel.updateProfile(member.id, role, age) },
+        )
     }
 
     memberToRemove?.let { member ->
@@ -336,6 +376,15 @@ private fun EditableTitle(text: String, size: TextUnit, onEdit: () -> Unit) {
 @Composable
 private fun AdminBadge(size: TextUnit) {
     Text(L10n.adminBadge, fontSize = size, fontWeight = FontWeight.Bold, color = HogarGoColors.accentText)
+}
+
+@Composable
+private fun RoleLine(member: Member, year: Int) {
+    Text(
+        L10n.memberRoleLine(MemberRole.fromKey(member.role), MemberAge.fromBirthYear(member.birthYear, year)),
+        fontSize = 12.sp,
+        color = HogarGoColors.secondaryText,
+    )
 }
 
 @Composable
