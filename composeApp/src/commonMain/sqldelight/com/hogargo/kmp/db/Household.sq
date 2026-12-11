@@ -13,6 +13,8 @@ CREATE TABLE Household (
 -- isApproved = 0 -> solicitud de ingreso pendiente. Solo un admin por hogar.
 -- recoveryKey = SHA-256 del usuario de recuperacion normalizado ('' = sin configurar).
 -- createdAt define quien es "el mas antiguo" del hogar.
+-- role = MemberRole.key (mama, papa, abuelo, roomie, hijo; '' = sin definir).
+-- birthYear = año de nacimiento calculado con la edad (0 = sin definir). Ambos pesan en el reparto de tareas.
 CREATE TABLE Member (
     id TEXT NOT NULL PRIMARY KEY,
     householdId TEXT NOT NULL,
@@ -21,7 +23,9 @@ CREATE TABLE Member (
     isAdmin INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
     isApproved INTEGER AS kotlin.Boolean NOT NULL DEFAULT 1,
     recoveryKey TEXT NOT NULL DEFAULT '',
-    createdAt INTEGER NOT NULL
+    createdAt INTEGER NOT NULL,
+    role TEXT NOT NULL DEFAULT '',
+    birthYear INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX member_household ON Member(householdId);
@@ -71,14 +75,17 @@ approvedMembersByRecoveryKey:
 SELECT * FROM Member WHERE recoveryKey = ? AND isApproved = 1 ORDER BY createdAt;
 
 insertMember:
-INSERT INTO Member(id, householdId, name, nameKey, isAdmin, isApproved, recoveryKey, createdAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO Member(id, householdId, name, nameKey, isAdmin, isApproved, recoveryKey, createdAt, role, birthYear)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateMemberName:
 UPDATE Member SET name = ?, nameKey = ? WHERE id = ?;
 
 updateRecoveryKey:
 UPDATE Member SET recoveryKey = ? WHERE id = ?;
+
+updateMemberProfile:
+UPDATE Member SET role = ?, birthYear = ? WHERE id = ?;
 
 approveMember:
 UPDATE Member SET isApproved = 1 WHERE id = ?;

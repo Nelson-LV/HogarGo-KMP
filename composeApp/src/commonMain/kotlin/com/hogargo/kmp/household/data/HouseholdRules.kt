@@ -85,12 +85,15 @@ enum class HogarError {
     RECOVERY_USER_TAKEN,
     REMOVED_FROM_HOUSEHOLD,
 
+    /** La edad no esta entre MemberAge.MIN y MemberAge.MAX. */
+    INVALID_AGE,
+
     /** Quien actua no existe, no es admin, no esta aprobado o es de otro hogar. */
     NOT_ALLOWED,
     UNKNOWN;
 
     /** Campo bajo el que se muestra el error en los formularios. */
-    enum class Field { NAME, HOUSEHOLD, CODE, RECOVERY, GENERAL }
+    enum class Field { NAME, HOUSEHOLD, CODE, RECOVERY, PROFILE, GENERAL }
 
     val field: Field
         get() = when (this) {
@@ -98,6 +101,7 @@ enum class HogarError {
             RECOVERY_USER_INVALID, RECOVERY_USER_SAME_AS_NAME, RECOVERY_CURRENT_WRONG,
             RECOVERY_MISMATCH, RECOVERY_SAME_AS_CURRENT, RECOVERY_USER_TAKEN -> Field.RECOVERY
             EMPTY_HOUSEHOLD_NAME -> Field.HOUSEHOLD
+            INVALID_AGE -> Field.PROFILE
             NOT_ALLOWED, UNKNOWN -> Field.GENERAL
             else -> Field.NAME
         }
@@ -134,6 +138,10 @@ enum class HogarError {
             REMOVED_FROM_HOUSEHOLD -> L10n.tr(
                 "El administrador te eliminó de este hogar. Si quieres volver, pide ingreso de nuevo desde «Unirme a un hogar».",
                 "The admin removed you from this home. If you want to come back, request to join again from “Join a Home”.",
+            )
+            INVALID_AGE -> L10n.tr(
+                "Escribe una edad entre ${MemberAge.MIN} y ${MemberAge.MAX} años",
+                "Enter an age between ${MemberAge.MIN} and ${MemberAge.MAX}",
             )
             NOT_ALLOWED -> L10n.tr("Solo el administrador puede hacer esto", "Only the admin can do this")
             UNKNOWN -> L10n.tr("Algo salió mal. Inténtalo de nuevo.", "Something went wrong. Please try again.")
