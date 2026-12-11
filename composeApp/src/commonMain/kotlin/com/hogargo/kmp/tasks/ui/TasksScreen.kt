@@ -42,11 +42,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.hogargo.kmp.core.todayLocal
 import com.hogargo.kmp.db.Member
 import com.hogargo.kmp.db.Task
 import com.hogargo.kmp.household.HouseholdViewModel
+import com.hogargo.kmp.household.data.MemberAge
+import com.hogargo.kmp.household.data.MemberRole
 import com.hogargo.kmp.household.ui.HogarGoColors
 import com.hogargo.kmp.household.ui.MemberAvatar
 
@@ -57,12 +61,18 @@ fun TasksScreen(
 ) {
     val tasks by taskViewModel.tasks.collectAsState()
     val members by householdViewModel.members.collectAsState()
+    val me by householdViewModel.me.collectAsState()
     val streakDays by taskViewModel.streakDays.collectAsState()
     val totalCoins by taskViewModel.totalCoins.collectAsState()
     val pendingCount by taskViewModel.pendingCount.collectAsState()
     val filter by taskViewModel.currentFilter.collectAsState()
     val balance by taskViewModel.balance.collectAsState()
     var showNewTaskDialog by remember { mutableStateOf(false) }
+
+    val currentYear = remember { todayLocal().year }
+    val meAge = me?.let { MemberAge.fromBirthYear(it.birthYear, currentYear) }
+    val meRole = me?.role?.let { MemberRole.fromKey(it) }
+    val canProposeTask = (meAge == null || meAge >= 12) && meRole != MemberRole.CHILD
 
     Column(
         modifier = Modifier
@@ -177,7 +187,15 @@ fun TasksScreen(
                     TaskCard(
                         task = task,
                         members = members,
-                        onToggle = { taskViewModel.toggleTaskCompleted(task) },
+                        me = me,
+                        onToggle = {
+                            val canComplete = task.assignedMemberId.isEmpty() || task.assignedToOther || task.assignedMemberId == me?.id || me?.isAdmin == true
+                            if (canComplete) {
+                                taskViewModel.toggleTaskCompleted(task)
+                            } else {
+                                householdViewModel.showToast("Solo ${task.assignedMemberName.ifBlank { "el asignado" }} o el administrador pueden completar esta tarea.")
+                            }
+                        },
                         onDelete = { taskViewModel.deleteTask(task.id) },
                     )
                 }
@@ -187,13 +205,23 @@ fun TasksScreen(
         Spacer(Modifier.height(12.dp))
 
         // Boton agregar nueva tarea
-        Button(
-            onClick = { showNewTaskDialog = true },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = HogarGoColors.brandOrangeDeep, contentColor = Color.White),
-        ) {
-            Text("+ Proponer nueva tarea", fontWeight = FontWeight.Bold)
+        if (canProposeTask) {
+            Button(
+                onClick = { showNewTaskDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = HogarGoColors.brandOrangeDeep, contentColor = Color.White),
+            ) {
+                Text("+ Proponer nueva tarea", fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text(
+                text = "🔒 Solo integrantes mayores de 12 años y que no tengan rol de Hijo/a pueden proponer nuevas tareas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = HogarGoColors.secondaryText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
         }
     }
 
@@ -280,11 +308,13 @@ private fun StreakBanner(streakDays: Int, totalCoins: Long) {
 private fun TaskCard(
     task: Task,
     members: List<Member>,
+    me: Member?,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val assignee = members.firstOrNull { it.id == task.assignedMemberId }
     val isCompleted = task.isCompleted
+    val canComplete = task.assignedMemberId.isEmpty() || task.assignedToOther || task.assignedMemberId == me?.id || me?.isAdmin == true
 
     Card(
         colors = CardDefaults.cardColors(
@@ -330,6 +360,7 @@ private fun TaskCard(
                 Checkbox(
                     checked = isCompleted,
                     onCheckedChange = { onToggle() },
+                    enabled = canComplete || isCompleted,
                     colors = CheckboxDefaults.colors(
                         checkedColor = HogarGoColors.success,
                         uncheckedColor = HogarGoColors.secondaryText,
