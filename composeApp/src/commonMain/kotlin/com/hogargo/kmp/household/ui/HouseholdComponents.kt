@@ -98,6 +98,9 @@ enum class HogarFieldKind {
 
     /** Importes: teclado decimal. */
     AMOUNT,
+
+    /** Numeros enteros (edad): teclado numerico. */
+    NUMBER,
 }
 
 /** Campo con etiqueta, error en vivo y texto de ayuda. */
@@ -126,9 +129,13 @@ fun HogarTextField(
                     HogarFieldKind.NAME -> KeyboardCapitalization.Words
                     HogarFieldKind.RECOVERY_USER -> KeyboardCapitalization.None
                     HogarFieldKind.CODE -> KeyboardCapitalization.Characters
-                    HogarFieldKind.AMOUNT -> KeyboardCapitalization.None
+                    HogarFieldKind.AMOUNT, HogarFieldKind.NUMBER -> KeyboardCapitalization.None
                 },
-                keyboardType = if (kind == HogarFieldKind.AMOUNT) KeyboardType.Decimal else KeyboardType.Text,
+                keyboardType = when (kind) {
+                    HogarFieldKind.AMOUNT -> KeyboardType.Decimal
+                    HogarFieldKind.NUMBER -> KeyboardType.Number
+                    else -> KeyboardType.Text
+                },
                 autoCorrectEnabled = kind == HogarFieldKind.NAME,
             ),
             colors = OutlinedTextFieldDefaults.colors(
