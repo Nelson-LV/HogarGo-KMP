@@ -61,6 +61,7 @@ fun TasksScreen(
     val totalCoins by taskViewModel.totalCoins.collectAsState()
     val pendingCount by taskViewModel.pendingCount.collectAsState()
     val filter by taskViewModel.currentFilter.collectAsState()
+    val balance by taskViewModel.balance.collectAsState()
     var showNewTaskDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -86,6 +87,9 @@ fun TasksScreen(
 
         // Banner de Racha y Monedas
         StreakBanner(streakDays = streakDays, totalCoins = totalCoins)
+
+        Spacer(Modifier.height(10.dp))
+        BalanceCard(balance)
 
         if (pendingCount > 0) {
             Spacer(Modifier.height(10.dp))
@@ -195,7 +199,7 @@ fun TasksScreen(
 
     if (showNewTaskDialog) {
         NewTaskDialog(
-            members = members,
+            balance = balance,
             onDismiss = { showNewTaskDialog = false },
             onConfirm = { title, category, assigneeId, assigneeName, assignedToOther, coinReward, dueDate, dueTime ->
                 taskViewModel.createTask(

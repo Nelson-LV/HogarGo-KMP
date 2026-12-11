@@ -32,13 +32,19 @@ import com.hogargo.kmp.core.todayLocal
 import com.hogargo.kmp.db.Member
 import com.hogargo.kmp.household.ui.HogarGoColors
 import com.hogargo.kmp.l10n.L10n
+import com.hogargo.kmp.l10n.balanceShare
+import com.hogargo.kmp.l10n.message
+import com.hogargo.kmp.l10n.noEligibleMember
+import com.hogargo.kmp.l10n.suggestedAssignee
+import com.hogargo.kmp.tasks.assignment.HouseholdBalance
+import com.hogargo.kmp.tasks.assignment.TaskAssignment
 import com.hogargo.kmp.ui.common.HogarDateField
 
 val CATEGORIES = listOf("Cocina", "Jardín", "Limpieza", "General")
 
 @Composable
 fun NewTaskDialog(
-    members: List<Member>,
+    balance: HouseholdBalance,
     onDismiss: () -> Unit,
     onConfirm: (
         title: String,
@@ -53,7 +59,8 @@ fun NewTaskDialog(
 ) {
     var title by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(CATEGORIES.first()) }
-    var selectedMember by remember { mutableStateOf<Member?>(members.firstOrNull()) }
+    // null = usar la sugerencia del reparto equilibrado
+    var manualMember by remember { mutableStateOf<Member?>(null) }
     var assignToOther by remember { mutableStateOf(false) }
     var otherAssigneeName by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf(todayLocal()) }
@@ -61,6 +68,13 @@ fun NewTaskDialog(
     var coinReward by remember { mutableStateOf(10) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var memberExpanded by remember { mutableStateOf(false) }
+
+    val suggested = TaskAssignment.suggest(selectedCategory, balance)
+    val manualShare = balance.shares.firstOrNull { it.member.id == manualMember?.id }
+        ?.takeIf { TaskAssignment.ineligibility(selectedCategory, it) == null }
+    val selectedShare = manualShare ?: suggested
+    val selectedMember = selectedShare?.member
+    val canSave = title.isNotBlank() && (assignToOther || selectedMember != null)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -137,7 +151,7 @@ fun NewTaskDialog(
                     if (!assignToOther) {
                         Spacer(Modifier.height(4.dp))
                         OutlinedTextField(
-                            value = selectedMember?.name ?: "Sin asignar",
+                            value = selectedShare?.let { "${it.role?.emoji ?: "🧑"} ${it.member.name}" } ?: "Sin asignar",
                             onValueChange = {},
                             readOnly = true,
                             modifier = Modifier
@@ -151,15 +165,39 @@ fun NewTaskDialog(
                             expanded = memberExpanded,
                             onDismissRequest = { memberExpanded = false },
                         ) {
-                            members.forEach { member ->
+                            balance.shares.forEach { share ->
+                                val blocked = TaskAssignment.ineligibility(selectedCategory, share)
                                 DropdownMenuItem(
-                                    text = { Text(member.name) },
+                                    enabled = blocked == null,
+                                    text = {
+                                        Column {
+                                            Text("${share.role?.emoji ?: "🧑"} ${share.member.name}")
+                                            Text(
+                                                blocked?.message
+                                                    ?: L10n.balanceShare(share.assigned, share.actualPercent, share.idealPercent),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (blocked != null) HogarGoColors.alertRed else HogarGoColors.secondaryText,
+                                            )
+                                        }
+                                    },
                                     onClick = {
-                                        selectedMember = member
+                                        manualMember = share.member
                                         memberExpanded = false
                                     },
                                 )
                             }
+                        }
+                        when {
+                            selectedShare == null -> Text(
+                                L10n.noEligibleMember,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HogarGoColors.alertRed,
+                            )
+                            selectedShare.member.id == suggested?.member?.id -> Text(
+                                L10n.suggestedAssignee(selectedShare.member.name),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HogarGoColors.accentText,
+                            )
                         }
                     } else {
                         Spacer(Modifier.height(4.dp))
@@ -202,7 +240,7 @@ fun NewTaskDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (title.isNotBlank()) {
+                    if (canSave) {
                         val assigneeId = if (assignToOther) "" else selectedMember?.id.orEmpty()
                         val assigneeName = if (assignToOther) otherAssigneeName.ifBlank { "Otra persona" } else selectedMember?.name.orEmpty()
                         onConfirm(
@@ -217,7 +255,7 @@ fun NewTaskDialog(
                         )
                     }
                 },
-                enabled = title.isNotBlank(),
+                enabled = canSave,
                 colors = ButtonDefaults.buttonColors(containerColor = HogarGoColors.brandOrangeDeep, contentColor = Color.White),
             ) {
                 Text("Guardar Tarea")
