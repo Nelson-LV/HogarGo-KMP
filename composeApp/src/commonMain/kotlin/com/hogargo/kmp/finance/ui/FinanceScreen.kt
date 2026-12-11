@@ -89,6 +89,9 @@ import com.hogargo.kmp.ui.common.PillButton
 import com.hogargo.kmp.ui.common.ScreenHeader
 import kotlinx.datetime.LocalDate
 
+import com.hogargo.kmp.household.HouseholdViewModel
+import com.hogargo.kmp.household.data.MemberAge
+
 private val categoryColor = mapOf(
     ExpenseCategory.GROCERIES to Color(0xFF8D4F11),
     ExpenseCategory.BILLS to Color(0xFF904917),
@@ -106,8 +109,16 @@ private val categoryIcon = mapOf(
 )
 
 @Composable
-fun FinanceScreen(viewModel: FinanceViewModel) {
+fun FinanceScreen(
+    viewModel: FinanceViewModel,
+    householdViewModel: HouseholdViewModel? = null,
+) {
     val state by viewModel.state.collectAsState()
+    val me by (householdViewModel?.me?.collectAsState() ?: remember { mutableStateOf(null) })
+    val currentYear = remember { todayLocal().year }
+    val meAge = me?.let { MemberAge.fromBirthYear(it.birthYear, currentYear) }
+    val isUnderageForFinance = meAge != null && meAge < 12
+
     var showExpense by remember { mutableStateOf(false) }
     var showGoal by remember { mutableStateOf(false) }
     var contributeTo by remember { mutableStateOf<SavingsGoal?>(null) }
@@ -122,10 +133,28 @@ fun FinanceScreen(viewModel: FinanceViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         ScreenHeader(L10n.financeTitle, L10n.financeSubtitle)
-        PillButton("＋ " + L10n.financeNewExpense, onClick = { showExpense = true })
+
+        if (isUnderageForFinance) {
+            HogarCard(background = HogarGoColors.brandOrangeContainer.copy(alpha = 0.5f)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("ℹ️", fontSize = 20.sp)
+                    Text(
+                        "Los integrantes menores de 12 años pueden consultar los gastos y metas del hogar, pero no pueden modificarlos ni aportar.",
+                        fontSize = 13.sp,
+                        color = HogarGoColors.primaryText,
+                    )
+                }
+            }
+        } else {
+            PillButton("＋ " + L10n.financeNewExpense, onClick = { showExpense = true })
+        }
 
         GoalsSection(
             goals = state.goals,
+            canEdit = !isUnderageForFinance,
             onNew = { showGoal = true },
             onContribute = { contributeTo = it },
             onDelete = { deleteGoal = it },
@@ -154,7 +183,7 @@ fun FinanceScreen(viewModel: FinanceViewModel) {
                 if (state.expenses.isEmpty()) {
                     Text(L10n.financeEmptyExpenses, color = HogarGoColors.secondaryText, fontSize = 14.sp)
                 } else {
-                    state.expenses.forEach { ExpenseRow(it, onDelete = { viewModel.deleteExpense(it.id) }) }
+                    state.expenses.forEach { ExpenseRow(it, canEdit = !isUnderageForFinance, onDelete = { viewModel.deleteExpense(it.id) }) }
                 }
             }
         }
@@ -233,7 +262,7 @@ private fun BreakdownRow(share: CategoryShare) {
 }
 
 @Composable
-private fun ExpenseRow(expense: Expense, onDelete: () -> Unit) {
+private fun ExpenseRow(expense: Expense, canEdit: Boolean = true, onDelete: () -> Unit) {
     val category = ExpenseCategory.fromId(expense.category)
     val date = runCatching { LocalDate.parse(expense.date) }.getOrNull()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -249,8 +278,10 @@ private fun ExpenseRow(expense: Expense, onDelete: () -> Unit) {
             Text("-" + FinanceRules.formatMoney(expense.amount), fontWeight = FontWeight.Bold, color = HogarGoColors.primaryText)
             if (date != null) Text(L10n.shortDate(date), fontSize = 12.sp, color = HogarGoColors.secondaryText)
         }
-        Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
-            Text("🗑", fontSize = 16.sp)
+        if (canEdit) {
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
+                Text("🗑", fontSize = 16.sp)
+            }
         }
     }
 }
@@ -258,6 +289,7 @@ private fun ExpenseRow(expense: Expense, onDelete: () -> Unit) {
 @Composable
 private fun GoalsSection(
     goals: List<SavingsGoal>,
+    canEdit: Boolean = true,
     onNew: () -> Unit,
     onContribute: (SavingsGoal) -> Unit,
     onDelete: (SavingsGoal) -> Unit,
@@ -265,18 +297,20 @@ private fun GoalsSection(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             SectionTitle(L10n.financeGoalsTitle)
-            if (goals.size >= 2) PillButton("＋ " + L10n.financeGoalNew, onClick = onNew, container = HogarGoColors.brandOrangeContainer, content = HogarGoColors.primaryText)
+            if (canEdit && goals.size >= 2) PillButton("＋ " + L10n.financeGoalNew, onClick = onNew, container = HogarGoColors.brandOrangeContainer, content = HogarGoColors.primaryText)
         }
         when {
             goals.isEmpty() -> HogarCard {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(L10n.financeGoalEmptyTitle, color = HogarGoColors.secondaryText)
-                    PillButton(L10n.financeGoalEmptyAction, onClick = onNew)
+                    if (canEdit) {
+                        PillButton(L10n.financeGoalEmptyAction, onClick = onNew)
+                    }
                 }
             }
-            goals.size == 1 -> GoalCard(goals.first(), Modifier.fillMaxWidth(), onContribute, onDelete)
+            goals.size == 1 -> GoalCard(goals.first(), Modifier.fillMaxWidth(), canEdit, onContribute, onDelete)
             else -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                goals.forEach { GoalCard(it, Modifier.width(280.dp), onContribute, onDelete) }
+                goals.forEach { GoalCard(it, Modifier.width(280.dp), canEdit, onContribute, onDelete) }
             }
         }
     }
@@ -286,6 +320,7 @@ private fun GoalsSection(
 private fun GoalCard(
     goal: SavingsGoal,
     modifier: Modifier,
+    canEdit: Boolean = true,
     onContribute: (SavingsGoal) -> Unit,
     onDelete: (SavingsGoal) -> Unit,
 ) {
@@ -298,10 +333,12 @@ private fun GoalCard(
                     fontSize = 14.sp,
                     color = HogarGoColors.secondaryText,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton(L10n.financeGoalContributeButton, onClick = { onContribute(goal) })
-                    Box(Modifier.size(32.dp).clip(CircleShape).clickable { onDelete(goal) }, contentAlignment = Alignment.Center) {
-                        Text("🗑", fontSize = 16.sp)
+                if (canEdit) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PillButton(L10n.financeGoalContributeButton, onClick = { onContribute(goal) })
+                        Box(Modifier.size(32.dp).clip(CircleShape).clickable { onDelete(goal) }, contentAlignment = Alignment.Center) {
+                            Text("🗑", fontSize = 16.sp)
+                        }
                     }
                 }
             }

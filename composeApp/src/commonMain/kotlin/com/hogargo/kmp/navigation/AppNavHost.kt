@@ -284,7 +284,10 @@ fun AppNavHost(
                 TasksScreen(taskViewModel, householdViewModel)
             }
             composable(Routes.FINANCE) {
-                FinanceScreen(viewModel(key = "finance-$householdId") { FinanceViewModel(modules.finance, householdId) })
+                FinanceScreen(
+                    viewModel = viewModel(key = "finance-$householdId") { FinanceViewModel(modules.finance, householdId) },
+                    householdViewModel = householdViewModel,
+                )
             }
             composable(Routes.PETS) {
                 PetScreen(viewModel(key = "pet-$householdId") { PetViewModel(modules.pet, householdId) })
